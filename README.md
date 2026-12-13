@@ -7,7 +7,7 @@ It is generated from the API's OpenAPI document, so every operation, request and
 ## Install
 
 ```sh
-npm install https://github.com/tsenta/tsenta-typescript/releases/download/v0.1.0/tsenta-sdk-0.1.0.tgz
+npm install @tsenta/sdk
 ```
 
 The package supports both `import` and `require` with shared types and a single copy of the SDK.
