@@ -155,7 +155,7 @@ The API's errors are thrown as `APIError`, or the subclass for their status:
 | `InternalServerError` | 500 and above |
 | `APIError` | any other status, and a success with no body, one that isn't JSON, or `null`, where the method promises a value |
 
-An `APIError` has the `status`, the API's `code` and `message`, the response's `requestId` (quote it when you contact Tsenta about a call), `missingFields` (for `422 missing_fields`, `invalid_edit` and `invalid_resume`: the strings of the body's list), `rule` (for `422 invalid_password`), `retryAfter` in seconds, the parsed `body` and the response `headers`. A piece the response doesn't have, such as an empty `X-Request-Id`, is `null`. Its `toString()` reads like `404 application_not_found: Application not found (request req_1)`.
+An `APIError` has the `status`, the API's `code` and `message`, the response's `requestId` (quote it when you contact Tsenta about a call), `missingFields` (for `422 missing_fields`, `invalid_edit`, `invalid_answer` and `invalid_resume`: the strings of the body's list), `rule` (for `422 invalid_password`), `retryAfter` in seconds, the parsed `body` and the response `headers`. A piece the response doesn't have, such as an empty `X-Request-Id`, is `null`. Its `toString()` reads like `404 application_not_found: Application not found (request req_1)`.
 
 A request that gets no answer throws `APIConnectionError`, and an attempt that runs past its timeout `APITimeoutError`, a kind of `APIConnectionError`. A call cancelled with its `signal` rejects with the signal's reason. Every error the SDK makes is a `TsentaError`, and a plain `TsentaError` is something the SDK refused before sending: a setting the client can't use, or a header value, an empty member or customer, a path value, query value or body (see Configuration).
 
@@ -231,9 +231,25 @@ export async function receive(request: Request): Promise<Response> {
 
 `webhooks.verifySignature(payload, signature, secret)` answers `true` or `false` without parsing, and never throws for a bad signature. The payload can be a `string`, `Uint8Array` or `ArrayBuffer`. The signature can be the header as your framework gives it: anything but a string is no signature, such as the `string[]` Node gives for a repeated header, or `undefined` for none. The signature and the secret lose surrounding whitespace first (what `trim()` removes), such as the line break a secret read from a file ends in. A secret that is then empty, or isn't a string, never verifies, so a secret that failed to load can't accept an event signed with an empty key. `constructEvent` throws `WebhookSignatureError` for a bad signature and a `SyntaxError` for a signed body that isn't JSON. `WEBHOOK_DELIVERY_HEADER` names the delivery ID header. Answer each delivery with a `2xx` within 10 seconds.
 
+## Screening questions
+
+An application without review stops at `NEEDS_ANSWERS` when the employer asks what Tsenta can't answer: answer every question in `questions` with `applications.answer`. A question with a list has `options`, the exact values you may send, and `choices`, the same values with the words the employer's form shows. On some application systems the values are internal codes (`"7302"`), so choose by `label` and send its `value`. `kind` says what kind of field it is, and `section` where it sits when the question doesn't say so itself: `"Work history · Example Company"` beside a past job's "Hours Per Week", or the question an "If yes, please explain" follows. `form` holds every field of the form, with what Tsenta filled in, so a question reads beside the fields around it: find one there by its `fieldId`.
+
+```ts
+const application = await tsenta.applications.get(applicationId);
+if (application.status === "NEEDS_ANSWERS") {
+  const answers = (application.questions ?? []).map((question) => {
+    const answer = yourAnswerFor(question); // the words of a choice, or the text to send
+    const choice = question.choices?.find((option) => option.label === answer);
+    return { questionId: question.questionId, value: choice?.value ?? answer };
+  });
+  await tsenta.applications.answer(applicationId, { answers });
+}
+```
+
 ## Review before submit
 
-With `reviewBeforeSubmit: true`, an application stops at `NEEDS_REVIEW` with the filled form. Every field with `needsAnswer: true` needs an edit before you approve, and an edit can't empty a required field, or the API answers `422 missing_fields`. Two helpers read the form, with no API call:
+With `reviewBeforeSubmit: true`, an application stops at `NEEDS_REVIEW` with the filled form. Every field with `needsAnswer: true` needs an edit before you approve, or the API answers `422 missing_fields`, as it does for an edit of only whitespace. An edit can't clear a required field: `null`, `""` or `[]` gets `422 invalid_edit`. Two helpers read the form, with no API call:
 
 - `openFields(review)`: the fields that need an answer, in form order.
 - `unansweredFields(review, edits)`: the fields the API would still count as unanswered, in form order: the open fields none of your edits answers, and the required, editable fields an edit empties. As the API counts them, an edit with an empty value answers nothing: `null`, a blank string, an empty list, or a list with no string that has a non-space character. When edits repeat a field, the last one counts.

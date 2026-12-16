@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- `Question` types the words of each choice beside its exact value (`choices`, `FieldOption[]`), its `kind`, its `section` (where it sits on the form, such as the past job an "Hours Per Week" is for, or the question an "If yes, please explain" follows) and its `fieldId`. `options` is unchanged.
+- `ApplicationEvent.form` (`QuestionForm`): on `NEEDS_ANSWERS`, the form the questions are on, with what Tsenta filled in, as `ReviewField`s.
+- `ReviewField.links` (`FieldLink[]`): the documents a field's words point at, such as a consent box's terms.
+- `SubmittedForm.fields`: a field some forms take as a list of entries (education or past jobs) has as `value` a list of text, one per entry, as its review showed it.
+- Doc comments list every `failureReason` value (`outcome_unconfirmed` is new) and every field `kind`, and the answers body takes up to 200 answers. A `422 invalid_answer` names the refused questions in `missingFields`.
+
 ## 0.1.0
 
 First release.

@@ -355,7 +355,21 @@ export interface ApplicationEvent {
   ats?: string;
   status: ApplicationStatus;
   reviewBeforeSubmit?: true;
+  /**
+   * NEEDS_ANSWERS only: the questions Tsenta could not answer, every one required. Send an answer
+   * for each to POST /applications/{applicationId}/answers. Never an identity number such as a
+   * Social Security number, or a secret answer only the member types: an application whose form
+   * requires one fails with unsupported_screening_fields.
+   */
   questions?: Question[];
+  /**
+   * NEEDS_ANSWERS only: the form the questions are on, as Tsenta filled it so far, so each question
+   * reads with the fields around it, such as the answer a follow-up depends on. Shown only: answer
+   * the questions themselves. Left out, as in a review: a secret answer only the member types, an
+   * empty box for an identity number such as a Social Security number, and a sign-in code Tsenta
+   * reads from the member's mailbox.
+   */
+  form?: QuestionForm;
   review?: Review;
   submission?: Submission;
   /**
@@ -369,6 +383,16 @@ export interface ApplicationEvent {
   submittedForm?: SubmittedForm;
   tailoring?: Tailoring;
   coverLetter?: CoverLetter;
+  /**
+   * FAILED only, null otherwise: why the application failed. One of job_closed,
+   * missing_candidate_fields, resume_upload_failed, unsupported_listing,
+   * employer_verification_failed, employer_account_exists, unsupported_screening_fields,
+   * answers_expired, review_rejected, review_expired, mailbox_not_configured,
+   * application_queue_unavailable, sandbox_declined, outcome_unconfirmed or submission_failed.
+   * outcome_unconfirmed: Tsenta could not confirm whether the employer received the application,
+   * and it may have, so don't apply again: a new application for the same member and job gets 409
+   * already_applied. Treat any other value like submission_failed.
+   */
   failureReason?: string | null;
   refunded: boolean;
   occurredAt: string;
@@ -376,23 +400,78 @@ export interface ApplicationEvent {
 
 /** Appears in `ApplicationEvent.questions`. */
 export interface Question {
+  /**
+   * What to answer the question by. It is new on each event: answer the questions of the
+   * application as it is now.
+   */
   questionId: string;
+  /** The question as the employer's form words it. */
   label: string;
+  /**
+   * When the question is a list of choices: the exact values you may send, one of which is the
+   * answer. choices gives the words of each.
+   */
   options?: string[];
+  /**
+   * With options: each choice as the employer's form shows it (label) and the exact value to send
+   * for it (value), in the form's order. On some application systems a value is an internal code,
+   * so choose by label and send its value.
+   */
+  choices?: FieldOption[];
+  /**
+   * The kind of field, as the fields of form name it: text, textarea, single_select, radio,
+   * multi_select, checkbox, boolean, date, phone, email, url, cover_letter or typeahead. A list
+   * takes one of its values. Treat any other kind like text.
+   */
+  kind?: string;
+  /**
+   * Where the question sits on the form, when it does not say so itself: its section, the entry of
+   * a repeated section it belongs to (a past job by its employer, a school), and for a follow-up
+   * such as "If yes, please explain", the question it follows, joined by " · ", as in "Work history
+   * · Example Company".
+   */
+  section?: string;
+  /** The question among the fields of form, which shows the questions in context. */
+  fieldId?: string;
 }
 
-/** Appears in `ApplicationEvent.review`. */
-export interface Review {
-  reviewId: string;
+/** Appears in `Question.choices` and `ReviewField.options`. */
+export interface FieldOption {
+  label: string;
+  value: string;
+}
+
+/**
+ * NEEDS_ANSWERS only: the form the questions are on, as Tsenta filled it so far, so each question
+ * reads with the fields around it, such as the answer a follow-up depends on. Shown only: answer
+ * the questions themselves. Left out, as in a review: a secret answer only the member types, an
+ * empty box for an identity number such as a Social Security number, and a sign-in code Tsenta
+ * reads from the member's mailbox.
+ */
+export interface QuestionForm {
+  /**
+   * Every field of the form as a review shows it, in the form's order, with what Tsenta filled in:
+   * the questions too, at their place on the form. Only the questions can be answered, so they
+   * alone are editable, have needsAnswer true and list their options. A field Tsenta filled shows
+   * its value, and displayValue the words of a choice when its value is a code.
+   */
   fields: ReviewField[];
-  expiresAt: string;
 }
 
-/** Appears in `Review.fields`. */
+/** Appears in `QuestionForm.fields` and `Review.fields`. */
 export interface ReviewField {
   fieldId: string;
   label: string;
   section?: string;
+  /**
+   * The kind of field: text, textarea, single_select (a list that takes one choice), radio,
+   * multi_select, checkbox, boolean, date, phone, email, url, file (an upload), cover_letter (where
+   * the form takes a cover letter, as a file or as text), typeahead (a box that suggests choices
+   * from a list as you type, such as the employer's list of schools), display (words the form
+   * shows, such as instructions: read-only, with no answer to give) or, in submittedForm, hidden (a
+   * field the form sends without showing it, such as the file it uploaded). Treat any other kind
+   * like text.
+   */
   kind: string;
   value: FieldValue | null;
   displayValue?: string | string[];
@@ -402,12 +481,25 @@ export interface ReviewField {
   needsAnswer: boolean;
   fileName?: string;
   removable?: boolean;
+  /**
+   * The documents the field's words point at, such as the terms a consent box agrees to ("I read
+   * the link(s) below"): each with its title and an https link, so you can open what you approve.
+   * Shown only: nothing in it is sent with the application.
+   */
+  links?: FieldLink[];
 }
 
-/** Appears in `ReviewField.options`. */
-export interface FieldOption {
+/** Appears in `ReviewField.links`. */
+export interface FieldLink {
   label: string;
-  value: string;
+  url: string;
+}
+
+/** Appears in `ApplicationEvent.review`. */
+export interface Review {
+  reviewId: string;
+  fields: ReviewField[];
+  expiresAt: string;
 }
 
 /** Appears in `ApplicationEvent.submission`. */
@@ -455,8 +547,10 @@ export interface SubmittedForm {
    * upload and a field of kind cover_letter have value null; when Tsenta sent one, displayValue
    * reads "File sent", or "Cover letter sent" for a cover letter, and fileName gives the file's
    * name when Tsenta has it. A cover letter typed into an ordinary text field is listed like any
-   * other answer. An answer that is a record rather than one value (a past job, say) has value null
-   * and reads as text in displayValue, or as a list where it is a list of choices.
+   * other answer. A field some forms take as a list of entries (education or past jobs) has as
+   * value a list of text, one per entry, as its review showed it. Any other answer that is a record
+   * rather than one value (a past job, say) has value null and reads as text in displayValue, or as
+   * a list where it is a list of choices.
    */
   fields: SubmittedField[];
 }
@@ -466,6 +560,15 @@ export interface SubmittedField {
   fieldId: string;
   label: string;
   section?: string;
+  /**
+   * The kind of field: text, textarea, single_select (a list that takes one choice), radio,
+   * multi_select, checkbox, boolean, date, phone, email, url, file (an upload), cover_letter (where
+   * the form takes a cover letter, as a file or as text), typeahead (a box that suggests choices
+   * from a list as you type, such as the employer's list of schools), display (words the form
+   * shows, such as instructions: read-only, with no answer to give) or, in submittedForm, hidden (a
+   * field the form sends without showing it, such as the file it uploaded). Treat any other kind
+   * like text.
+   */
   kind: string;
   value: FieldValue | null;
   displayValue?: string | string[];

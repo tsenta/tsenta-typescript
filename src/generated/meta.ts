@@ -2,7 +2,7 @@
 // The SDK's version and the API's constants: its servers and its webhook headers.
 
 /** The SDK's version, sent in its User-Agent header. */
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 
 /** The live API's base URL: the client's default for any key but an `sk_test_` key. */
 export const LIVE_BASE_URL = "https://api.tsenta.com/api/v1/partner";

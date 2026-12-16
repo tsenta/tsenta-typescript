@@ -40,7 +40,7 @@ export class APIError extends TsentaError implements APIErrorDetails {
   readonly code: string | null;
   /** The response headers. */
   readonly headers: Headers;
-  /** The fields a `422 missing_fields`, `invalid_edit` or `invalid_resume` names: the strings of the body's list. Null when the body has no list. */
+  /** The fields a `422 missing_fields`, `invalid_edit`, `invalid_answer` or `invalid_resume` names: the strings of the body's list. Null when the body has no list. */
   readonly missingFields: string[] | null;
   /** The response's `X-Request-Id`, to quote when you contact Tsenta. Null when it has none, or an empty one. */
   readonly requestId: string | null;
